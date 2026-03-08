@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tiny Town</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #1a1a2e; display: flex; height: 100vh; overflow: hidden; }
+    #game-container { flex: 1; }
+    #ui-panel {
+      width: 220px;
+      background: #16213e;
+      color: #eee;
+      font-family: monospace;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border-left: 2px solid #0f3460;
+    }
+    #ui-panel h2 { color: #e94560; font-size: 1.2rem; }
+    .stat { display: flex; justify-content: space-between; }
+    #phase-label { color: #f5a623; font-weight: bold; }
+    #shop { display: flex; flex-direction: column; gap: 6px; }
+    .shop-btn {
+      background: #0f3460;
+      color: #eee;
+      border: 1px solid #e94560;
+      padding: 6px;
+      cursor: pointer;
+      border-radius: 4px;
+      font-family: monospace;
+    }
+    .shop-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    #end-phase-btn {
+      margin-top: auto;
+      background: #e94560;
+      color: #fff;
+      border: none;
+      padding: 10px;
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 1rem;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+  <div id="ui-panel">
+    <h2>Tiny Town</h2>
+    <div class="stat"><span>💰 Money:</span> <span id="money">0</span></div>
+    <div class="stat"><span>🧬 DNA:</span> <span id="dna">0</span></div>
+    <div class="stat"><span>Phase:</span> <span id="phase-label">—</span></div>
+    <hr style="border-color:#0f3460" />
+    <div id="shop">
+      <button class="shop-btn" id="buy-tank">Tank $20</button>
+      <button class="shop-btn" id="buy-soldier">Soldier $15</button>
+      <button class="shop-btn" id="buy-airship" disabled>Airship $47 🔒</button>
+      <button class="shop-btn" id="buy-sharpshooter" disabled>Sharp Shooter $100 🔒</button>
+    </div>
+    <button id="end-phase-btn">End Phase →</button>
+  </div>
+
+  <!-- Socket.IO client (v4 matches python-socketio 5.x protocol) -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <!-- Phaser 3 -->
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3/dist/phaser.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
