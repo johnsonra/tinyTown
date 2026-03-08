@@ -277,10 +277,21 @@ class GameScene extends Phaser.Scene {
     // Zoom toward cursor position with mouse wheel
     this.input.on("wheel", (p, _go, _dx, dy) => {
       const cam = this.cameras.main;
-      const worldPoint = cam.getWorldPoint(p.x, p.y);
-      cam.zoom = Phaser.Math.Clamp(cam.zoom - dy * 0.001, 0.3, 3);
-      cam.scrollX = worldPoint.x - p.x / cam.zoom;
-      cam.scrollY = worldPoint.y - p.y / cam.zoom;
+      const hw = cam.width / 2;
+      const hh = cam.height / 2;
+      const oldZoom = cam.zoom;
+      const newZoom = Phaser.Math.Clamp(oldZoom - dy * 0.001, 0.3, 3);
+
+      // Compute world point under cursor directly from camera properties
+      // (avoids cam.getWorldPoint which reads the render matrix, updated only on next frame)
+      const worldX = (p.x - hw) / oldZoom + cam.scrollX + hw;
+      const worldY = (p.y - hh) / oldZoom + cam.scrollY + hh;
+
+      cam.zoom = newZoom;
+
+      // Solve for the new scroll that keeps the same world point under the cursor
+      cam.scrollX = worldX - (p.x - hw) / newZoom - hw;
+      cam.scrollY = worldY - (p.y - hh) / newZoom - hh;
     });
 
     // Hex click
