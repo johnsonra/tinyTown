@@ -11,6 +11,7 @@ After the BUY phase completes, tower income is applied and turn advances.
 from __future__ import annotations
 
 import random
+import uuid
 
 from server.game.enemy_ai import choose_move, choose_target
 from server.game.hex_grid import Hex, distance, hexes_in_range
@@ -108,6 +109,8 @@ def move_token(game: Game, token_id: str, dest_q: int, dest_r: int) -> None:
         raise MoveError("Token not found")
     if token.owner != Owner.PLAYER:
         raise MoveError("Cannot move enemy tokens")
+    if token_id in game.moved_tokens:
+        raise MoveError("Token has already moved this turn")
 
     dest = Hex(dest_q, dest_r)
     src = Hex(token.q, token.r)
@@ -120,6 +123,7 @@ def move_token(game: Game, token_id: str, dest_q: int, dest_r: int) -> None:
         raise MoveError("Cannot move through occupied hex")
 
     token.q, token.r = dest_q, dest_r
+    game.moved_tokens.add(token_id)
 
 
 def run_enemy_moves(game: Game) -> None:
@@ -220,12 +224,45 @@ def buy_token(game: Game, token_type_str: str, dest_q: int, dest_r: int) -> str:
     return token.id
 
 
+TOWER_DNA_COST = 10
+
+
+class TowerBuyError(ValueError):
+    pass
+
+
+def buy_tower(game: Game, dest_q: int, dest_r: int) -> str:
+    """Purchase a new DNA tower near an existing tower during the BUY phase."""
+    if game.phase != Phase.BUY:
+        raise TowerBuyError("Not in buy phase")
+    if game.dna < TOWER_DNA_COST:
+        raise TowerBuyError(f"Not enough DNA (need {TOWER_DNA_COST})")
+
+    dest = Hex(dest_q, dest_r)
+    valid: set[Hex] = set()
+    for tower in game.towers:
+        for h in hexes_in_range(Hex(tower.q, tower.r), 3):
+            valid.add(h)
+    if dest not in valid:
+        raise TowerBuyError("Must place within 3 tiles of an existing tower")
+    if any(t.q == dest_q and t.r == dest_r for t in game.towers):
+        raise TowerBuyError("A tower already exists here")
+    if game.occupied_hex(dest_q, dest_r):
+        raise TowerBuyError("Hex is occupied by a token")
+
+    new_tower = DNATower(id=str(uuid.uuid4()), q=dest_q, r=dest_r, level=1)
+    game.dna -= TOWER_DNA_COST
+    game.towers.append(new_tower)
+    return new_tower.id
+
+
 # ---------------------------------------------------------------------------
 # Phase transitions
 # ---------------------------------------------------------------------------
 
 def advance_phase(game: Game) -> Phase:
     """Move to the next phase. After BUY, apply tower income and start new turn."""
+    game.moved_tokens = set()  # clear movement tracking on every phase transition
     order = [Phase.SPAWN, Phase.MOVE, Phase.ATTACK, Phase.BUY]
     idx = order.index(game.phase)
     if idx == len(order) - 1:

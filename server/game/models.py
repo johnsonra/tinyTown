@@ -117,6 +117,7 @@ class Game:
     phase: Phase = Phase.SPAWN
     turn: int = 1
     _spawn_counter: int = 0  # used to track enemy spawn order
+    moved_tokens: set = field(default_factory=set)  # token IDs that have moved this phase
 
     def next_spawn_order(self) -> int:
         self._spawn_counter += 1
@@ -140,4 +141,5 @@ class Game:
             "dna": self.dna,
             "tokens": [t.to_dict() for t in self.tokens if t.is_alive()],
             "towers": [t.to_dict() for t in self.towers],
+            "moved_tokens": list(self.moved_tokens),
         }

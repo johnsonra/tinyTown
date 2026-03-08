@@ -29,8 +29,10 @@ from server.game.turn_engine import (
     BuyError,
     MoveError,
     SpawnError,
+    TowerBuyError,
     advance_phase,
     buy_token,
+    buy_tower,
     move_token,
     run_attack_phase,
     run_enemy_moves,
@@ -180,6 +182,23 @@ def register_events(sio: socketio.AsyncServer) -> None:
             return
         if not level_up_tower(tower, game):
             await sio.emit("error", {"message": "Not enough DNA or already max level"}, to=sid)
+            return
+        await _save(game)
+        await sio.emit("game_state", game.to_dict(), room=game.id)
+
+
+    # ------------------------------------------------------------------
+    # buy_tower
+    # ------------------------------------------------------------------
+    @sio.on("buy_tower")
+    async def on_buy_tower(sid, data):
+        game = await _get_game(data["game_id"])
+        if game is None:
+            return
+        try:
+            buy_tower(game, data["q"], data["r"])
+        except TowerBuyError as e:
+            await sio.emit("error", {"message": str(e)}, to=sid)
             return
         await _save(game)
         await sio.emit("game_state", game.to_dict(), room=game.id)

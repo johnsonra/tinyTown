@@ -60,31 +60,131 @@ socket.on("error", (data) => {
 });
 
 // ---------------------------------------------------------------------------
+// Info panel helpers (token / tower selection)
+// ---------------------------------------------------------------------------
+let selectedTower = null;
+
+const TOKEN_ICONS = {
+  tank: "🚂",
+  soldier: "🪖",
+  airship: "✈",
+  sharp_shooter: "🎯",
+};
+
+function showTokenInfo(token) {
+  const panel = document.getElementById("info-panel");
+  if (!token) {
+    panel.style.display = "none";
+    panel.classList.remove("tower");
+    return;
+  }
+  panel.style.display = "flex";
+  panel.classList.remove("tower");
+  const ownerLabel = token.owner === "player" ? "Player" : "Enemy";
+  const typeName = token.type.replace("_", " ");
+  document.getElementById("info-title").textContent =
+    `${TOKEN_ICONS[token.type] || ""} ${typeName} (${ownerLabel})`;
+  document.getElementById("info-hp").textContent = `${token.hp} / ${token.max_hp}`;
+  document.getElementById("info-str").textContent = token.strength;
+  document.getElementById("info-spd").textContent = token.speed;
+  document.getElementById("info-rng").textContent = token.range;
+  // Show token rows, hide tower-only rows
+  document.getElementById("info-str-row").style.display = "flex";
+  document.getElementById("info-spd-row").style.display = "flex";
+  document.getElementById("info-rng-row").style.display = "flex";
+  document.getElementById("info-dna-row").style.display = "none";
+  document.getElementById("info-money-row").style.display = "none";
+  document.getElementById("info-cost-row").style.display = "none";
+  document.getElementById("level-up-btn").style.display = "none";
+}
+
+function showTowerInfo(tower) {
+  const panel = document.getElementById("info-panel");
+  if (!tower) {
+    panel.style.display = "none";
+    panel.classList.remove("tower");
+    return;
+  }
+  panel.style.display = "flex";
+  panel.classList.add("tower");
+  document.getElementById("info-title").textContent = `🏛 DNA Tower (Level ${tower.level})`;
+  document.getElementById("info-hp").textContent = "—";
+  // Hide token-only rows
+  document.getElementById("info-str-row").style.display = "none";
+  document.getElementById("info-spd-row").style.display = "none";
+  document.getElementById("info-rng-row").style.display = "none";
+  // Show tower rows
+  document.getElementById("info-dna-row").style.display = "flex";
+  document.getElementById("info-money-row").style.display = "flex";
+  document.getElementById("info-cost-row").style.display = "flex";
+  document.getElementById("info-dna-rate").textContent = tower.dna_per_turn + " 🧬";
+  document.getElementById("info-money-rate").textContent = "$" + tower.money_per_turn;
+  document.getElementById("info-upgrade").textContent =
+    tower.level_up_cost ? tower.level_up_cost + " 🧬" : "Max Level";
+  const canLevel = tower.level_up_cost !== null && gameState && gameState.dna >= tower.level_up_cost;
+  const lvlBtn = document.getElementById("level-up-btn");
+  lvlBtn.style.display = "block";
+  lvlBtn.disabled = !canLevel;
+  // Also disable level-up outside buy phase
+  if (gameState && gameState.phase !== "buy") lvlBtn.disabled = true;
+}
+
+document.getElementById("level-up-btn").addEventListener("click", () => {
+  if (!gameId || !selectedTower) return;
+  socket.emit("level_up_tower", { game_id: gameId, tower_id: selectedTower.id });
+});
+
+// ---------------------------------------------------------------------------
 // UI panel helpers
 // ---------------------------------------------------------------------------
 function updateUI(state) {
   document.getElementById("money").textContent = "$" + state.money;
   document.getElementById("dna").textContent = state.dna + " 🧬";
   document.getElementById("phase-label").textContent = state.phase.toUpperCase();
+  document.getElementById("turn-label").textContent = state.turn;
 
   const maxLevel = state.towers.reduce((m, t) => Math.max(m, t.level), 0);
-  document.getElementById("buy-airship").disabled = maxLevel < 4;
-  document.getElementById("buy-airship").textContent =
-    maxLevel >= 4 ? "Airship $47" : "Airship $47 🔒";
-  document.getElementById("buy-sharpshooter").disabled = maxLevel < 5;
-  document.getElementById("buy-sharpshooter").textContent =
-    maxLevel >= 5 ? "Sharp Shooter $100" : "Sharp Shooter $100 🔒";
-
-  // Disable shop outside buy phase
   const inBuy = state.phase === "buy";
-  ["buy-tank","buy-soldier","buy-airship","buy-sharpshooter"].forEach(id => {
-    const btn = document.getElementById(id);
-    if (id !== "buy-airship" && id !== "buy-sharpshooter") {
-      btn.disabled = !inBuy;
-    } else if (btn.disabled === false) {
-      btn.disabled = !inBuy;
+  const inSpawn = state.phase === "spawn";
+  const airshipUnlocked = maxLevel >= 4;
+  const ssUnlocked = maxLevel >= 5;
+
+  // Token type buttons: active during BUY (buy player tokens) or SPAWN (spawn enemies)
+  document.getElementById("buy-tank").disabled = !inBuy && !inSpawn;
+  document.getElementById("buy-soldier").disabled = !inBuy && !inSpawn;
+  document.getElementById("buy-airship").disabled = (!inBuy && !inSpawn) || !airshipUnlocked;
+  document.getElementById("buy-sharpshooter").disabled = (!inBuy && !inSpawn) || !ssUnlocked;
+
+  // Buy Tower: only in BUY phase with enough DNA
+  document.getElementById("buy-tower").disabled = !inBuy || state.dna < 10;
+
+  // Labels and shop header change based on phase
+  if (inSpawn) {
+    document.getElementById("shop-label").textContent = "SPAWN ENEMIES";
+    document.getElementById("buy-tank").textContent = "Spawn Tank";
+    document.getElementById("buy-soldier").textContent = "Spawn Soldier";
+    document.getElementById("buy-airship").textContent =
+      airshipUnlocked ? "Spawn Airship" : "Airship 🔒";
+    document.getElementById("buy-sharpshooter").textContent =
+      ssUnlocked ? "Spawn Sharp Shooter" : "Sharp Shooter 🔒";
+  } else {
+    document.getElementById("shop-label").textContent = "BUY UNITS";
+    document.getElementById("buy-tank").textContent = "Tank $20";
+    document.getElementById("buy-soldier").textContent = "Soldier $15";
+    document.getElementById("buy-airship").textContent =
+      airshipUnlocked ? "Airship $47" : "Airship $47 🔒";
+    document.getElementById("buy-sharpshooter").textContent =
+      ssUnlocked ? "Sharp Shooter $100" : "Sharp Shooter $100 🔒";
+  }
+
+  // Refresh tower info panel if a tower is selected (e.g. after level up)
+  if (selectedTower) {
+    const updated = state.towers.find(t => t.id === selectedTower.id);
+    if (updated) {
+      selectedTower = updated;
+      showTowerInfo(updated);
     }
-  });
+  }
 }
 
 function showError(msg) {
@@ -97,20 +197,32 @@ function showError(msg) {
 }
 
 // ---------------------------------------------------------------------------
-// Buy buttons
+// Token / Tower buttons
 // ---------------------------------------------------------------------------
 let pendingBuyType = null;
 
-function bindBuyBtn(id, type) {
+function bindTokenBtn(id, type) {
   document.getElementById(id).addEventListener("click", () => {
-    pendingBuyType = type;
-    if (scene) scene.enterBuyMode(type);
+    if (!gameState) return;
+    if (gameState.phase === "spawn") {
+      // Directly spawn one enemy of this type at a random valid position
+      socket.emit("spawn_enemies", { game_id: gameId, spawns: [{ type }] });
+    } else if (gameState.phase === "buy") {
+      pendingBuyType = type;
+      if (scene) scene.enterBuyMode(type);
+    }
   });
 }
-bindBuyBtn("buy-tank", "tank");
-bindBuyBtn("buy-soldier", "soldier");
-bindBuyBtn("buy-airship", "airship");
-bindBuyBtn("buy-sharpshooter", "sharp_shooter");
+bindTokenBtn("buy-tank", "tank");
+bindTokenBtn("buy-soldier", "soldier");
+bindTokenBtn("buy-airship", "airship");
+bindTokenBtn("buy-sharpshooter", "sharp_shooter");
+
+document.getElementById("buy-tower").addEventListener("click", () => {
+  if (!gameState || gameState.phase !== "buy") return;
+  pendingBuyType = null;
+  if (scene) scene.enterTowerBuyMode();
+});
 
 document.getElementById("end-phase-btn").addEventListener("click", () => {
   if (!gameId) return;
@@ -129,11 +241,11 @@ let scene = null;
 class GameScene extends Phaser.Scene {
   constructor() {
     super({ key: "GameScene" });
-    this._hexGraphics = null;   // hex grid layer
-    this._tokenGraphics = null; // token layer
-    this._overlayGraphics = null; // highlights
+    this._hexGraphics = null;
+    this._tokenGraphics = null;
+    this._overlayGraphics = null;
     this._selectedToken = null; // { id, q, r, speed, range, owner }
-    this._buyMode = null;       // token type string or null
+    this._buyMode = null;       // token type string, "tower", or null
     this._isDragging = false;
     this._dragStart = null;
   }
@@ -143,7 +255,6 @@ class GameScene extends Phaser.Scene {
   create() {
     scene = this;
 
-    // Layers (drawn in order)
     this._hexGraphics = this.add.graphics();
     this._overlayGraphics = this.add.graphics();
     this._tokenGraphics = this.add.graphics();
@@ -163,10 +274,13 @@ class GameScene extends Phaser.Scene {
     });
     this.input.on("pointerup", () => { this._isDragging = false; });
 
-    // Zoom with mouse wheel
-    this.input.on("wheel", (_p, _go, _dx, dy) => {
+    // Zoom toward cursor position with mouse wheel
+    this.input.on("wheel", (p, _go, _dx, dy) => {
       const cam = this.cameras.main;
+      const worldPoint = cam.getWorldPoint(p.x, p.y);
       cam.zoom = Phaser.Math.Clamp(cam.zoom - dy * 0.001, 0.3, 3);
+      cam.scrollX = worldPoint.x - p.x / cam.zoom;
+      cam.scrollY = worldPoint.y - p.y / cam.zoom;
     });
 
     // Hex click
@@ -184,13 +298,29 @@ class GameScene extends Phaser.Scene {
     this._drawHexGrid(state);
     this._drawTokens(state);
     this._clearOverlay();
+
+    // Keep selected token info current if the token still exists
+    if (this._selectedToken) {
+      const updated = state.tokens.find(t => t.id === this._selectedToken.id);
+      if (updated) {
+        this._selectedToken = updated;
+        showTokenInfo(updated);
+      } else {
+        this._selectedToken = null;
+        showTokenInfo(null);
+      }
+    }
   }
 
   _drawHexGrid(state) {
     const g = this._hexGraphics;
     g.clear();
 
-    // Determine which hexes to draw: all occupied + 3-ring buffer
+    // Remove stale tower labels so they can be redrawn with current level
+    this.children.list
+      .filter(c => c.name && c.name.startsWith("tower_"))
+      .forEach(c => c.destroy());
+
     const visible = new Set();
     const add = (q, r) => visible.add(`${q},${r}`);
 
@@ -200,7 +330,6 @@ class GameScene extends Phaser.Scene {
     state.towers.forEach(t => {
       hexesInRange(t.q, t.r, 5).forEach(h => add(h.q, h.r));
     });
-    // Minimum board size
     hexesInRange(0, 0, 8).forEach(h => add(h.q, h.r));
 
     visible.forEach(key => {
@@ -209,18 +338,19 @@ class GameScene extends Phaser.Scene {
       drawHexOutline(g, x, y, 0x3a5a3a, 0x2d4a2d);
     });
 
-    // Draw towers
+    // Draw towers with up-to-date level label
     state.towers.forEach(t => {
       const { x, y } = hexToPixel(t.q, t.r);
+      // Highlight selected tower
+      if (selectedTower && selectedTower.id === t.id) {
+        g.fillStyle(0xffd700, 1);
+        g.fillCircle(x, y, HEX_SIZE * 0.42);
+      }
       g.fillStyle(0xf5a623, 1);
       g.fillCircle(x, y, HEX_SIZE * 0.35);
-      // Level label drawn via text
-      const existing = this.children.getByName(`tower_${t.id}`);
-      if (!existing) {
-        this.add.text(x - 6, y - 8, `L${t.level}`, {
-          fontSize: "12px", color: "#000", fontFamily: "monospace"
-        }).setName(`tower_${t.id}`).setDepth(2);
-      }
+      this.add.text(x - 6, y - 8, `L${t.level}`, {
+        fontSize: "12px", color: "#000", fontFamily: "monospace"
+      }).setName(`tower_${t.id}`).setDepth(2);
     });
   }
 
@@ -228,14 +358,19 @@ class GameScene extends Phaser.Scene {
     const g = this._tokenGraphics;
     g.clear();
 
-    // Remove stale text labels
     this.children.list
       .filter(c => c.name && c.name.startsWith("tok_"))
       .forEach(c => c.destroy());
 
+    const movedSet = new Set(state.moved_tokens || []);
+
     state.tokens.forEach(t => {
       const { x, y } = hexToPixel(t.q, t.r);
-      const color = t.owner === "player" ? 0x4fc3f7 : 0xe94560;
+      const hasMoved = movedSet.has(t.id);
+      // Grey out player tokens that have already moved this turn
+      const color = t.owner === "player"
+        ? (hasMoved ? 0x607d8b : 0x4fc3f7)
+        : 0xe94560;
       g.fillStyle(color, 1);
       g.fillCircle(x, y, HEX_SIZE * 0.3);
 
@@ -287,34 +422,86 @@ class GameScene extends Phaser.Scene {
     });
   }
 
+  _showTowerBuyRange() {
+    const g = this._overlayGraphics;
+    g.clear();
+    if (!gameState) return;
+    gameState.towers.forEach(t => {
+      hexesInRange(t.q, t.r, 3).forEach(h => {
+        // Exclude hexes already occupied by towers or tokens
+        const towerHere = gameState.towers.some(tw => tw.q === h.q && tw.r === h.r);
+        const tokenHere = gameState.tokens.some(tk => tk.q === h.q && tk.r === h.r);
+        if (!towerHere && !tokenHere) {
+          const { x, y } = hexToPixel(h.q, h.r);
+          drawHexFilled(g, x, y, 0xf5a623, 0.35);
+        }
+      });
+    });
+  }
+
   enterBuyMode(type) {
     this._buyMode = type;
     this._selectedToken = null;
     this._showBuyRange();
   }
 
+  enterTowerBuyMode() {
+    this._buyMode = "tower";
+    this._selectedToken = null;
+    this._showTowerBuyRange();
+  }
+
   _onHexClick(q, r) {
     if (!gameState) return;
     const phase = gameState.phase;
 
-    if (this._buyMode && phase === "buy") {
+    // --- Tower buy mode ---
+    if (this._buyMode === "tower" && phase === "buy") {
+      socket.emit("buy_tower", { game_id: gameId, q, r });
+      this._buyMode = null;
+      this._clearOverlay();
+      return;
+    }
+
+    // --- Token buy mode ---
+    if (this._buyMode && this._buyMode !== "tower" && phase === "buy") {
       socket.emit("player_buy", { game_id: gameId, type: this._buyMode, q, r });
       this._buyMode = null;
       this._clearOverlay();
       return;
     }
 
+    // --- Tower click (any phase) ---
+    const clickedTower = gameState.towers.find(t => t.q === q && t.r === r);
+    if (clickedTower) {
+      selectedTower = clickedTower;
+      showTowerInfo(clickedTower);
+      showTokenInfo(null);
+      this._selectedToken = null;
+      this._clearOverlay();
+      return;
+    }
+
+    // --- Token interactions ---
+    const clickedToken = gameState.tokens.find(t => t.q === q && t.r === r);
+
     if (phase === "move") {
-      const clickedToken = gameState.tokens.find(
-        t => t.q === q && t.r === r && t.owner === "player"
-      );
-      if (clickedToken && !this._selectedToken) {
-        this._selectedToken = clickedToken;
-        this._showMoveRange(clickedToken);
+      const clickedPlayer = clickedToken && clickedToken.owner === "player" ? clickedToken : null;
+
+      if (clickedPlayer && !this._selectedToken) {
+        // Show info for any clicked player token
+        showTokenInfo(clickedPlayer);
+        showTowerInfo(null);
+        selectedTower = null;
+        const hasMoved = (gameState.moved_tokens || []).includes(clickedPlayer.id);
+        if (!hasMoved) {
+          this._selectedToken = clickedPlayer;
+          this._showMoveRange(clickedPlayer);
+        }
         return;
       }
+
       if (this._selectedToken) {
-        // Move selected token here
         socket.emit("player_move", {
           game_id: gameId,
           token_id: this._selectedToken.id,
@@ -324,14 +511,34 @@ class GameScene extends Phaser.Scene {
         this._clearOverlay();
         return;
       }
+
+      // Clicked enemy token or empty hex
+      if (clickedToken) {
+        showTokenInfo(clickedToken);
+        showTowerInfo(null);
+        selectedTower = null;
+      }
+      return;
     }
 
     if (phase === "attack") {
-      const tok = gameState.tokens.find(t => t.q === q && t.r === r && t.owner === "player");
-      if (tok) {
-        this._clearOverlay();
-        this._showAttackRange(tok);
+      if (clickedToken) {
+        showTokenInfo(clickedToken);
+        showTowerInfo(null);
+        selectedTower = null;
+        if (clickedToken.owner === "player") {
+          this._clearOverlay();
+          this._showAttackRange(clickedToken);
+        }
       }
+      return;
+    }
+
+    // Spawn or buy phase — just show token info on click
+    if (clickedToken) {
+      showTokenInfo(clickedToken);
+      showTowerInfo(null);
+      selectedTower = null;
     }
   }
 }
@@ -384,13 +591,6 @@ function hexRound(q, r) {
   else if (dr > ds) rr = -rq - rs;
   return { q: rq, r: rr };
 }
-
-const TOKEN_ICONS = {
-  tank: "🚂",
-  soldier: "🪖",
-  airship: "✈",
-  sharp_shooter: "🎯",
-};
 
 // ---------------------------------------------------------------------------
 // Boot Phaser

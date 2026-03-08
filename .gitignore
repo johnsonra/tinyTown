@@ -1,1 +1,4 @@
 prmopt.md
+.pytest_cache/
+ttenv/
+tinytown.db
