@@ -244,8 +244,9 @@ class GameScene extends Phaser.Scene {
     this._hexGraphics = null;
     this._tokenGraphics = null;
     this._overlayGraphics = null;
-    this._selectedToken = null; // { id, q, r, speed, range, owner }
+    this._selectedToken = null; // player token selected for a move/attack action
     this._attackTarget = null;  // enemy token selected as attack target
+    this._infoToken = null;     // any token whose info is currently displayed
     this._buyMode = null;       // token type string, "tower", or null
     this._isDragging = false;
     this._dragStart = null;
@@ -260,11 +261,15 @@ class GameScene extends Phaser.Scene {
     this._overlayGraphics = this.add.graphics();
     this._tokenGraphics = this.add.graphics();
 
-    // Camera pan with right-click drag
+    // Camera pan with right-click drag; left-click fires hex selection immediately on press
     this.input.on("pointerdown", (p) => {
       if (p.rightButtonDown()) {
         this._isDragging = true;
         this._dragStart = { x: p.x, y: p.y, cx: this.cameras.main.scrollX, cy: this.cameras.main.scrollY };
+      } else if (gameState) {
+        const world = this.cameras.main.getWorldPoint(p.x, p.y);
+        const hex = pixelToHex(world.x, world.y);
+        this._onHexClick(hex.q, hex.r);
       }
     });
     this.input.on("pointermove", (p) => {
@@ -295,14 +300,6 @@ class GameScene extends Phaser.Scene {
       cam.scrollY = worldY - (p.y - hh) / newZoom - hh;
     });
 
-    // Hex click
-    this.input.on("pointerup", (p) => {
-      if (p.rightButtonReleased() || !gameState) return;
-      const world = this.cameras.main.getWorldPoint(p.x, p.y);
-      const hex = pixelToHex(world.x, world.y);
-      this._onHexClick(hex.q, hex.r);
-    });
-
     if (gameState) this.onGameState(gameState);
   }
 
@@ -310,19 +307,25 @@ class GameScene extends Phaser.Scene {
     this._drawHexGrid(state);
     this._drawTokens(state);
     this._clearOverlay();
-    this._attackTarget = null;
 
-    // Keep selected token info current if the token still exists
+    // Update all tracked token refs — tokens may have moved, changed HP, or been destroyed
+    const find = id => state.tokens.find(t => t.id === id) || null;
     if (this._selectedToken) {
-      const updated = state.tokens.find(t => t.id === this._selectedToken.id);
-      if (updated) {
-        this._selectedToken = updated;
-        showTokenInfo(updated);
-      } else {
-        this._selectedToken = null;
-        showTokenInfo(null);
-      }
+      this._selectedToken = find(this._selectedToken.id);
+      if (!this._selectedToken) this._attackTarget = null;
     }
+    if (this._attackTarget) this._attackTarget = find(this._attackTarget.id);
+    if (this._infoToken)    this._infoToken    = find(this._infoToken.id);
+
+    // Restore info panel
+    if (this._infoToken) {
+      showTokenInfo(this._infoToken);
+    } else if (!selectedTower) {
+      showTokenInfo(null);
+    }
+
+    // Restore any active overlay (move range, attack range, or simple highlight)
+    this._redrawOverlay();
   }
 
   _drawHexGrid(state) {
@@ -432,6 +435,45 @@ class GameScene extends Phaser.Scene {
     drawHexFilled(g, tp.x, tp.y, 0xe94560, 0.45);
   }
 
+  _redrawOverlay() {
+    this._clearOverlay();
+    if (!gameState) return;
+    const phase = gameState.phase;
+
+    if (phase === 'move' && this._selectedToken) {
+      // _showMoveRange clears internally then draws — safe to call after _clearOverlay
+      this._showMoveRange(this._selectedToken);
+    } else if (phase === 'attack' && this._selectedToken) {
+      if (this._attackTarget) {
+        this._showAttackSelection(this._selectedToken, this._attackTarget);
+      } else {
+        this._showAttackRange(this._selectedToken);
+        // Draw a brighter highlight on the attacker tile so it stands out from range tiles
+        const { x, y } = hexToPixel(this._selectedToken.q, this._selectedToken.r);
+        drawHexFilled(this._overlayGraphics, x, y, 0x4fc3f7, 0.3);
+      }
+    }
+
+    // Draw a selection highlight for the info token when it isn't already highlighted
+    // by a range overlay (e.g. in spawn/buy phases, or when clicking enemies)
+    if (this._infoToken) {
+      const covered =
+        (this._selectedToken && this._selectedToken.id === this._infoToken.id) ||
+        (this._attackTarget  && this._attackTarget.id  === this._infoToken.id);
+      if (!covered) {
+        const { x, y } = hexToPixel(this._infoToken.q, this._infoToken.r);
+        const color = this._infoToken.owner === 'player' ? 0x4fc3f7 : 0xe94560;
+        drawHexFilled(this._overlayGraphics, x, y, color, 0.3);
+      }
+    }
+
+    // Draw a selection highlight for the selected tower
+    if (selectedTower) {
+      const { x, y } = hexToPixel(selectedTower.q, selectedTower.r);
+      drawHexFilled(this._overlayGraphics, x, y, 0xffd700, 0.35);
+    }
+  }
+
   _showBuyRange() {
     const g = this._overlayGraphics;
     g.clear();
@@ -465,6 +507,7 @@ class GameScene extends Phaser.Scene {
     this._buyMode = type;
     this._selectedToken = null;
     this._attackTarget = null;
+    this._infoToken = null;
     this._showBuyRange();
   }
 
@@ -472,6 +515,7 @@ class GameScene extends Phaser.Scene {
     this._buyMode = "tower";
     this._selectedToken = null;
     this._attackTarget = null;
+    this._infoToken = null;
     this._showTowerBuyRange();
   }
 
@@ -498,11 +542,21 @@ class GameScene extends Phaser.Scene {
     // --- Tower click (any phase) ---
     const clickedTower = gameState.towers.find(t => t.q === q && t.r === r);
     if (clickedTower) {
+      // Re-clicking the already-selected tower deselects it
+      if (selectedTower?.id === clickedTower.id) {
+        selectedTower = null;
+        showTowerInfo(null);
+        this._clearOverlay();
+        return;
+      }
       selectedTower = clickedTower;
       showTowerInfo(clickedTower);
-      showTokenInfo(null);
       this._selectedToken = null;
+      this._attackTarget = null;
+      this._infoToken = null;
       this._clearOverlay();
+      const { x, y } = hexToPixel(clickedTower.q, clickedTower.r);
+      drawHexFilled(this._overlayGraphics, x, y, 0xffd700, 0.35);
       return;
     }
 
@@ -510,21 +564,36 @@ class GameScene extends Phaser.Scene {
     const clickedToken = gameState.tokens.find(t => t.q === q && t.r === r);
 
     if (phase === "move") {
-      const clickedPlayer = clickedToken && clickedToken.owner === "player" ? clickedToken : null;
-
-      if (clickedPlayer && !this._selectedToken) {
-        // Show info for any clicked player token
-        showTokenInfo(clickedPlayer);
-        showTowerInfo(null);
-        selectedTower = null;
-        const hasMoved = (gameState.moved_tokens || []).includes(clickedPlayer.id);
-        if (!hasMoved) {
-          this._selectedToken = clickedPlayer;
-          this._showMoveRange(clickedPlayer);
+      if (clickedToken) {
+        // Re-clicking the already-selected token deselects it
+        if (clickedToken.owner === "player" && this._selectedToken?.id === clickedToken.id) {
+          this._selectedToken = null;
+          this._infoToken = null;
+          this._clearOverlay();
+          showTokenInfo(null);
+          return;
         }
+
+        showTokenInfo(clickedToken);
+        selectedTower = null;
+        this._infoToken = clickedToken;
+
+        if (clickedToken.owner === "player") {
+          const hasMoved = (gameState.moved_tokens || []).includes(clickedToken.id);
+          if (!hasMoved) {
+            this._selectedToken = clickedToken;
+            this._showMoveRange(clickedToken);
+          } else {
+            // Already moved — show info, deselect any prior selection
+            this._selectedToken = null;
+            this._clearOverlay();
+          }
+        }
+        // Enemy token: show info, leave any active selection + move range intact
         return;
       }
 
+      // Clicked empty hex
       if (this._selectedToken) {
         socket.emit("player_move", {
           game_id: gameId,
@@ -533,14 +602,6 @@ class GameScene extends Phaser.Scene {
         });
         this._selectedToken = null;
         this._clearOverlay();
-        return;
-      }
-
-      // Clicked enemy token or empty hex
-      if (clickedToken) {
-        showTokenInfo(clickedToken);
-        showTowerInfo(null);
-        selectedTower = null;
       }
       return;
     }
@@ -549,22 +610,37 @@ class GameScene extends Phaser.Scene {
       console.log("[attack click] clickedToken=", clickedToken, "_selectedToken=", this._selectedToken, "_attackTarget=", this._attackTarget);
       if (clickedToken) {
         showTokenInfo(clickedToken);
-        showTowerInfo(null);
         selectedTower = null;
+        this._infoToken = clickedToken;
 
         if (clickedToken.owner === "player") {
+          // Re-clicking the already-selected attacker deselects it
+          if (this._selectedToken?.id === clickedToken.id) {
+            this._selectedToken = null;
+            this._attackTarget = null;
+            this._infoToken = null;
+            this._clearOverlay();
+            showTokenInfo(null);
+            return;
+          }
           // Selecting (or switching) the attacking token — reset any target
           this._attackTarget = null;
           this._clearOverlay();
           this._selectedToken = clickedToken;
           this._showAttackRange(clickedToken);
+          const { x, y } = hexToPixel(clickedToken.q, clickedToken.r);
+          drawHexFilled(this._overlayGraphics, x, y, 0x4fc3f7, 0.3);
           console.log("[attack click] showing range for player token", clickedToken.id);
         } else if (this._selectedToken && clickedToken.owner === "enemy") {
           if (this._attackTarget && this._attackTarget.id === clickedToken.id) {
             // Clicking the already-selected target deselects it, restoring range view
             this._attackTarget = null;
+            this._infoToken = this._selectedToken;
+            showTokenInfo(this._selectedToken);
             this._clearOverlay();
             this._showAttackRange(this._selectedToken);
+            const { x, y } = hexToPixel(this._selectedToken.q, this._selectedToken.r);
+            drawHexFilled(this._overlayGraphics, x, y, 0x4fc3f7, 0.3);
             console.log("[attack click] deselected target, restoring range");
           } else {
             // Select this enemy as the target, highlight only attacker + target
@@ -579,6 +655,7 @@ class GameScene extends Phaser.Scene {
         // Clicked empty hex — clear selection
         this._selectedToken = null;
         this._attackTarget = null;
+        this._infoToken = null;
         this._clearOverlay();
         console.log("[attack click] empty hex, cleared");
       }
@@ -587,9 +664,17 @@ class GameScene extends Phaser.Scene {
 
     // Spawn or buy phase — just show token info on click
     if (clickedToken) {
+      // Re-clicking the currently displayed token hides the info panel
+      if (this._infoToken?.id === clickedToken.id) {
+        this._infoToken = null;
+        this._clearOverlay();
+        showTokenInfo(null);
+        return;
+      }
       showTokenInfo(clickedToken);
-      showTowerInfo(null);
       selectedTower = null;
+      this._infoToken = clickedToken;
+      this._redrawOverlay();
     }
   }
 }
