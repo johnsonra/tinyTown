@@ -61,8 +61,8 @@ Press **End Phase →** in the side panel to advance through each phase.
 |---|---|---|---|---|---|---|---|
 | **Tank** | $20 | d6 | = initial HP | 3 | 1 | $10 | — |
 | **Soldier** | $15 | d4 | = initial HP | 1 | 2 | $5 | — |
-| **Airship** | $47 | 20 | 20 | 3 | 3 | $30 | DNA tower lvl 4+ |
-| **Sharp Shooter** | $100 | d12 | = initial HP | 10 | 5 | $60 | DNA tower lvl 5 |
+| **Airship** | $47 | 20 | 20 | 3 | 3 | $30 | DNA tower lvl 3+ |
+| **Sharp Shooter** | $100 | d12 | = initial HP | 10 | 5 | $60 | DNA tower lvl 4 |
 
 > **Airship** has the *flying* trait — it cannot be targeted by soldiers.
 

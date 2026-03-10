@@ -90,8 +90,8 @@ FACTORIES = {
 TOKEN_UNLOCK_LEVEL = {
     TokenType.TANK: 1,
     TokenType.SOLDIER: 1,
-    TokenType.AIRSHIP: 4,
-    TokenType.SHARP_SHOOTER: 5,
+    TokenType.AIRSHIP: 3,
+    TokenType.SHARP_SHOOTER: 4,
 }
 
 
