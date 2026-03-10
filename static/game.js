@@ -245,6 +245,7 @@ class GameScene extends Phaser.Scene {
     this._tokenGraphics = null;
     this._overlayGraphics = null;
     this._selectedToken = null; // { id, q, r, speed, range, owner }
+    this._attackTarget = null;  // enemy token selected as attack target
     this._buyMode = null;       // token type string, "tower", or null
     this._isDragging = false;
     this._dragStart = null;
@@ -309,6 +310,7 @@ class GameScene extends Phaser.Scene {
     this._drawHexGrid(state);
     this._drawTokens(state);
     this._clearOverlay();
+    this._attackTarget = null;
 
     // Keep selected token info current if the token still exists
     if (this._selectedToken) {
@@ -421,6 +423,15 @@ class GameScene extends Phaser.Scene {
     });
   }
 
+  _showAttackSelection(attacker, target) {
+    const g = this._overlayGraphics;
+    g.clear();
+    const ap = hexToPixel(attacker.q, attacker.r);
+    drawHexFilled(g, ap.x, ap.y, 0x4fc3f7, 0.35);
+    const tp = hexToPixel(target.q, target.r);
+    drawHexFilled(g, tp.x, tp.y, 0xe94560, 0.45);
+  }
+
   _showBuyRange() {
     const g = this._overlayGraphics;
     g.clear();
@@ -453,12 +464,14 @@ class GameScene extends Phaser.Scene {
   enterBuyMode(type) {
     this._buyMode = type;
     this._selectedToken = null;
+    this._attackTarget = null;
     this._showBuyRange();
   }
 
   enterTowerBuyMode() {
     this._buyMode = "tower";
     this._selectedToken = null;
+    this._attackTarget = null;
     this._showTowerBuyRange();
   }
 
@@ -533,14 +546,41 @@ class GameScene extends Phaser.Scene {
     }
 
     if (phase === "attack") {
+      console.log("[attack click] clickedToken=", clickedToken, "_selectedToken=", this._selectedToken, "_attackTarget=", this._attackTarget);
       if (clickedToken) {
         showTokenInfo(clickedToken);
         showTowerInfo(null);
         selectedTower = null;
+
         if (clickedToken.owner === "player") {
+          // Selecting (or switching) the attacking token — reset any target
+          this._attackTarget = null;
           this._clearOverlay();
+          this._selectedToken = clickedToken;
           this._showAttackRange(clickedToken);
+          console.log("[attack click] showing range for player token", clickedToken.id);
+        } else if (this._selectedToken && clickedToken.owner === "enemy") {
+          if (this._attackTarget && this._attackTarget.id === clickedToken.id) {
+            // Clicking the already-selected target deselects it, restoring range view
+            this._attackTarget = null;
+            this._clearOverlay();
+            this._showAttackRange(this._selectedToken);
+            console.log("[attack click] deselected target, restoring range");
+          } else {
+            // Select this enemy as the target, highlight only attacker + target
+            this._attackTarget = clickedToken;
+            this._showAttackSelection(this._selectedToken, clickedToken);
+            console.log("[attack click] selected target", clickedToken.id, "calling _showAttackSelection");
+          }
+        } else {
+          console.log("[attack click] unhandled: owner=", clickedToken.owner, "_selectedToken=", this._selectedToken);
         }
+      } else {
+        // Clicked empty hex — clear selection
+        this._selectedToken = null;
+        this._attackTarget = null;
+        this._clearOverlay();
+        console.log("[attack click] empty hex, cleared");
       }
       return;
     }
