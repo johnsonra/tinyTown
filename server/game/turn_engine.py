@@ -271,7 +271,5 @@ def advance_phase(game: Game) -> Phase:
         game.phase = Phase.SPAWN
     else:
         game.phase = order[idx + 1]
-        if game.phase == Phase.MOVE:
-            # Enemy AI moves happen when the server transitions INTO move phase
-            pass  # triggered explicitly in events.py after player moves
+        pass
     return game.phase

@@ -123,7 +123,7 @@ def register_events(sio: socketio.AsyncServer) -> None:
         await sio.emit("game_state", game.to_dict(), room=game.id)
 
     # ------------------------------------------------------------------
-    # end_move_phase  (player done moving; run enemy AI then advance)
+    # end_move_phase  (player done moving; advance to attack phase)
     # ------------------------------------------------------------------
     @sio.on("end_move_phase")
     async def on_end_move_phase(sid, data):
@@ -133,7 +133,6 @@ def register_events(sio: socketio.AsyncServer) -> None:
         if game.phase != Phase.MOVE:
             await sio.emit("error", {"message": "Not in move phase"}, to=sid)
             return
-        run_enemy_moves(game)
         advance_phase(game)  # MOVE → ATTACK
         await _save(game)
         await sio.emit("game_state", game.to_dict(), room=game.id)
@@ -149,6 +148,8 @@ def register_events(sio: socketio.AsyncServer) -> None:
         if game.phase == Phase.ATTACK:
             destroyed = run_attack_phase(game)
         advance_phase(game)
+        if game.phase == Phase.MOVE:
+            run_enemy_moves(game)
         await _save(game)
         await sio.emit("game_state", game.to_dict(), room=game.id)
 
