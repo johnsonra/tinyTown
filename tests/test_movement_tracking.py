@@ -11,18 +11,18 @@ from tests.conftest import make_game
 class TestMovementAllowed:
     def test_token_can_move_within_speed(self, game_move):
         tank = game_move.tokens[0]
-        # Tank speed=1; move one hex away
-        move_token(game_move, tank.id, 0, 0)
-        assert tank.q == 0 and tank.r == 0
+        # Tank speed=1, starts at (1,0); move one hex away from tower
+        move_token(game_move, tank.id, 2, 0)
+        assert tank.q == 2 and tank.r == 0
 
     def test_moved_tokens_recorded(self, game_move):
         tank = game_move.tokens[0]
-        move_token(game_move, tank.id, 0, 0)
+        move_token(game_move, tank.id, 2, 0)
         assert tank.id in game_move.moved_tokens
 
     def test_moved_tokens_in_to_dict(self, game_move):
         tank = game_move.tokens[0]
-        move_token(game_move, tank.id, 0, 0)
+        move_token(game_move, tank.id, 2, 0)
         d = game_move.to_dict()
         assert "moved_tokens" in d
         assert tank.id in d["moved_tokens"]
@@ -34,7 +34,7 @@ class TestMovementAllowed:
 class TestMovementBlocked:
     def test_second_move_same_token_raises(self, game_move):
         tank = game_move.tokens[0]
-        move_token(game_move, tank.id, 0, 0)
+        move_token(game_move, tank.id, 2, 0)
         with pytest.raises(MoveError, match="already moved"):
             move_token(game_move, tank.id, 1, 0)
 
@@ -67,14 +67,14 @@ class TestMovementBlocked:
 class TestMovementResetOnPhaseChange:
     def test_moved_tokens_cleared_on_advance(self, game_move):
         tank = game_move.tokens[0]
-        move_token(game_move, tank.id, 0, 0)
+        move_token(game_move, tank.id, 2, 0)
         assert tank.id in game_move.moved_tokens
         advance_phase(game_move)  # MOVE → ATTACK
         assert len(game_move.moved_tokens) == 0
 
     def test_token_can_move_again_next_turn(self, game_move):
         tank = game_move.tokens[0]
-        move_token(game_move, tank.id, 0, 0)
+        move_token(game_move, tank.id, 2, 0)
         # Cycle through remaining phases to start a new turn
         advance_phase(game_move)  # MOVE → ATTACK
         advance_phase(game_move)  # ATTACK → BUY
@@ -82,6 +82,6 @@ class TestMovementResetOnPhaseChange:
         advance_phase(game_move)  # SPAWN → MOVE
         assert game_move.phase == Phase.MOVE
         assert len(game_move.moved_tokens) == 0
-        # Tank is now at (0,0); move it to (1,0) — should succeed
+        # Tank is now at (2,0); move it to (1,0) — should succeed
         move_token(game_move, tank.id, 1, 0)
         assert tank.q == 1 and tank.r == 0

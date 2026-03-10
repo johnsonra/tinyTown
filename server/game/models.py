@@ -127,10 +127,12 @@ class Game:
         return next((t for t in self.tokens if t.id == token_id), None)
 
     def occupied_hex(self, q: int, r: int, exclude_id: str | None = None) -> bool:
-        return any(
+        token_occupied = any(
             t.q == q and t.r == r and t.id != exclude_id
             for t in self.tokens if t.is_alive()
         )
+        tower_occupied = any(tower.q == q and tower.r == r for tower in self.towers)
+        return token_occupied or tower_occupied
 
     def to_dict(self) -> dict:
         return {
