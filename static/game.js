@@ -247,6 +247,7 @@ class GameScene extends Phaser.Scene {
     this._selectedToken = null; // player token selected for a move/attack action
     this._attackTarget = null;  // enemy token selected as attack target
     this._infoToken = null;     // any token whose info is currently displayed
+    this._assignedAttackers = new Set(); // player token IDs assigned a target this attack phase
     this._buyMode = null;       // token type string, "tower", or null
     this._isDragging = false;
     this._dragStart = null;
@@ -305,6 +306,7 @@ class GameScene extends Phaser.Scene {
 
   onGameState(state) {
     this._drawHexGrid(state);
+    if (state.phase !== 'attack') this._assignedAttackers.clear();
     this._drawTokens(state);
     this._clearOverlay();
 
@@ -383,9 +385,10 @@ class GameScene extends Phaser.Scene {
     state.tokens.forEach(t => {
       const { x, y } = hexToPixel(t.q, t.r);
       const hasMoved = movedSet.has(t.id);
-      // Grey out player tokens that have already moved this turn
+      const hasAttackTarget = this._assignedAttackers.has(t.id);
+      // Grey out player tokens that have already moved or been assigned an attack target
       const color = t.owner === "player"
-        ? (hasMoved ? 0x607d8b : 0x4fc3f7)
+        ? (hasMoved || hasAttackTarget ? 0x607d8b : 0x4fc3f7)
         : 0xe94560;
       g.fillStyle(color, 1);
       g.fillCircle(x, y, HEX_SIZE * 0.3);
@@ -616,6 +619,10 @@ class GameScene extends Phaser.Scene {
         if (clickedToken.owner === "player") {
           // Re-clicking the already-selected attacker deselects it
           if (this._selectedToken?.id === clickedToken.id) {
+            if (this._attackTarget) {
+              this._assignedAttackers.delete(clickedToken.id);
+              this._drawTokens(gameState);
+            }
             this._selectedToken = null;
             this._attackTarget = null;
             this._infoToken = null;
@@ -635,6 +642,8 @@ class GameScene extends Phaser.Scene {
           if (this._attackTarget && this._attackTarget.id === clickedToken.id) {
             // Clicking the already-selected target deselects it, restoring range view
             this._attackTarget = null;
+            this._assignedAttackers.delete(this._selectedToken.id);
+            this._drawTokens(gameState);
             this._infoToken = this._selectedToken;
             showTokenInfo(this._selectedToken);
             this._clearOverlay();
@@ -645,6 +654,8 @@ class GameScene extends Phaser.Scene {
           } else {
             // Select this enemy as the target, highlight only attacker + target
             this._attackTarget = clickedToken;
+            this._assignedAttackers.add(this._selectedToken.id);
+            this._drawTokens(gameState);
             this._showAttackSelection(this._selectedToken, clickedToken);
             console.log("[attack click] selected target", clickedToken.id, "calling _showAttackSelection");
           }
