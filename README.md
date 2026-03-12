@@ -1,6 +1,6 @@
 # Tiny Town
 
-A turn-based browser strategy game played on a hex-tile grid. Defend your DNA towers, defeat enemy combatants, and upgrade your forces.
+A turn-based browser strategy game played on a hex-tile grid designed by my son and written using GitHub Copilot. Defend your DNA towers, defeat enemy combatants, and upgrade your forces.
 
 ## Getting Started
 
