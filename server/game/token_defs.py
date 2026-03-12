@@ -88,6 +88,9 @@ class TokenDef:
     dna_per_turn_per_level: list[int]
     money_per_turn_per_level: list[int]
     is_tower: bool
+    icon: str
+    shape_per_level: list[str]
+    player_color_per_level: list[str]
 
     def stat_at(self, attr: str, level: int):
         """Return the value of a per-level list at the given level (1-indexed)."""
@@ -105,6 +108,9 @@ class TokenDef:
             "unlock_level": self.unlock_level,
             "is_tower": self.is_tower,
             "flying": self.flying,
+            "icon": self.icon,
+            "shape_per_level": self.shape_per_level,
+            "player_color_per_level": self.player_color_per_level,
             # Full per-level cost lists so the client can show upgrade costs
             "cost_per_level": self.cost_per_level,
             "dna_cost_per_level": self.dna_cost_per_level,
@@ -114,6 +120,18 @@ class TokenDef:
 # ---------------------------------------------------------------------------
 # YAML loading
 # ---------------------------------------------------------------------------
+
+_DEFAULT_SHAPES = ["circle", "square", "triangle", "diamond", "star"]
+_DEFAULT_PLAYER_COLORS = ["#4caf50", "#4fc3f7", "#9c27b0", "#ffd700", "#212121"]
+
+
+def _default_shape(level_index: int) -> str:
+    return _DEFAULT_SHAPES[min(level_index, len(_DEFAULT_SHAPES) - 1)]
+
+
+def _default_player_color(level_index: int) -> str:
+    return _DEFAULT_PLAYER_COLORS[min(level_index, len(_DEFAULT_PLAYER_COLORS) - 1)]
+
 
 def _find_yaml() -> str:
     """Locate tokens.yaml — search from this file upward to project root."""
@@ -153,6 +171,17 @@ def _load_defs() -> dict[str, TokenDef]:
         dna_pt_list = norm("dna_per_turn", 0)
         mon_pt_list = norm("money_per_turn", 0)
 
+        shape_raw = entry.get("shape", None)
+        color_raw = entry.get("player_color", None)
+        shape_list = (
+            _to_list(shape_raw, max_level) if shape_raw is not None
+            else [_default_shape(i) for i in range(max_level)]
+        )
+        color_list = (
+            _to_list(color_raw, max_level) if color_raw is not None
+            else [_default_player_color(i) for i in range(max_level)]
+        )
+
         defs[name] = TokenDef(
             name=name,
             display_name=entry.get("display_name", name),
@@ -169,6 +198,9 @@ def _load_defs() -> dict[str, TokenDef]:
             dna_per_turn_per_level=[int(v) for v in dna_pt_list],
             money_per_turn_per_level=[int(v) for v in mon_pt_list],
             is_tower=bool(entry.get("is_tower", False)),
+            icon=str(entry.get("icon", "❓")),
+            shape_per_level=[str(v) for v in shape_list],
+            player_color_per_level=[str(v) for v in color_list],
         )
     return defs
 

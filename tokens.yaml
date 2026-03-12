@@ -14,11 +14,20 @@
 # dna_cost: cost paid in DNA (towers). cost: cost paid in money (combat tokens).
 # On level-up, hp at the new level is rolled and ADDED to max_hp and current hp
 # (no healing – damage is preserved).
+#
+# shape: per-level token shape for visualization. A single value applies to all levels.
+#   Valid values: circle, square, triangle, diamond, star
+#   Defaults by level: circle (1), square (2), triangle (3), diamond (4), star (5)
+#
+# player_color: per-level hex fill color for player-owned tokens. A single value applies
+#   to all levels. Enemy tokens always use red (#e94560) regardless of this setting.
+#   Defaults by level: "#4caf50" (1), "#4fc3f7" (2), "#9c27b0" (3), "#ffd700" (4), "#212121" (5)
 
 tokens:
 
   - name: tank
     display_name: Tank
+    icon: "🚂"
     hp: "1d6"
     strength: "=hp"
     speed: 1
@@ -29,6 +38,7 @@ tokens:
 
   - name: soldier
     display_name: Soldier
+    icon: "🪖"
     hp: "1d4"
     strength: "=hp"
     speed: 2
@@ -39,6 +49,7 @@ tokens:
 
   - name: airship
     display_name: Airship
+    icon: "✈"
     hp: 20
     strength: 20
     speed: 3
@@ -50,6 +61,7 @@ tokens:
 
   - name: sharp_shooter
     display_name: Sharp Shooter
+    icon: "🎯"
     hp: "1d12"
     strength: "=hp"
     speed: 5
@@ -60,6 +72,7 @@ tokens:
 
   - name: dna_tower
     display_name: DNA Tower
+    icon: "🏛"
     # Each level adds 10 HP (no healing on level-up)
     hp: [10, 10, 10, 10, 10]
     strength: 0

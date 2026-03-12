@@ -37,6 +37,60 @@ function hexesInRange(cq, cr, n) {
 }
 
 // ---------------------------------------------------------------------------
+// Token shape / color drawing helpers
+// ---------------------------------------------------------------------------
+
+function parseHexColor(str) {
+  if (typeof str === "number") return str;
+  return parseInt(String(str).replace("#", ""), 16);
+}
+
+const _TOKEN_RADIUS      = HEX_SIZE * 0.32; // combat tokens
+const _TOWER_RADIUS      = HEX_SIZE * 0.35; // towers
+const _SELECTION_RADIUS  = HEX_SIZE * 0.44; // selection ring (drawn first, slightly larger)
+
+/**
+ * Draw a filled shape centred at (x, y) using the supplied Phaser Graphics object.
+ * `r` is the bounding radius used consistently across all shapes.
+ */
+function drawTokenShape(g, shape, x, y, r) {
+  switch (shape) {
+    case "square":
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+      break;
+    case "triangle":
+      g.fillTriangle(
+        x,         y - r * 1.15,
+        x - r,     y + r * 0.65,
+        x + r,     y + r * 0.65
+      );
+      break;
+    case "diamond":
+      g.fillPoints([
+        { x,         y: y - r * 1.3 },
+        { x: x + r,  y },
+        { x,         y: y + r * 1.3 },
+        { x: x - r,  y },
+      ], true);
+      break;
+    case "star": {
+      const pts = [];
+      const outer = r * 1.2;
+      const inner = r * 0.48;
+      for (let i = 0; i < 10; i++) {
+        const angle = (i * Math.PI / 5) - Math.PI / 2;
+        const rad = i % 2 === 0 ? outer : inner;
+        pts.push({ x: x + Math.cos(angle) * rad, y: y + Math.sin(angle) * rad });
+      }
+      g.fillPoints(pts, true);
+      break;
+    }
+    default: // "circle"
+      g.fillCircle(x, y, r);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Socket.IO connection
 // ---------------------------------------------------------------------------
 const socket = io();
@@ -63,15 +117,6 @@ socket.on("error", (data) => {
 // Info panel helpers (token / tower selection)
 // ---------------------------------------------------------------------------
 
-// Icon lookup for token types (extend here for new YAML types)
-const TOKEN_ICONS = {
-  tank: "🚂",
-  soldier: "🪖",
-  airship: "✈",
-  sharp_shooter: "🎯",
-  dna_tower: "🏛",
-};
-
 // Map of token name → TokenDef (populated from state.token_defs on first game_state)
 let tokenDefsMap = {};
 
@@ -91,7 +136,7 @@ function showTokenInfo(token) {
   const ownerLabel = token.owner === "player" ? "Player" : "Enemy";
   const td = tokenDefsMap[token.type];
   const displayName = td ? td.display_name : token.type.replace(/_/g, " ");
-  const icon = TOKEN_ICONS[token.type] || "❓";
+  const icon = td?.icon || "❓";
   const levelSuffix = token.max_level > 1 ? ` (L${token.level}/${token.max_level})` : "";
   document.getElementById("info-title").textContent =
     `${icon} ${displayName}${levelSuffix} (${ownerLabel})`;
@@ -433,18 +478,26 @@ class GameScene extends Phaser.Scene {
       drawHexOutline(g, x, y, 0x3a5a3a, 0x2d4a2d);
     });
 
-    // Draw towers — now Token objects with HP; use state.towers (computed on server)
+    // Draw towers — shape and color are level-driven (from token_defs)
     state.towers.forEach(t => {
       const { x, y } = hexToPixel(t.q, t.r);
+      const td = tokenDefsMap[t.type];
+      const shape = td?.shape_per_level?.[t.level - 1] ?? "circle";
+      const color = parseHexColor(td?.player_color_per_level?.[t.level - 1] ?? "#4caf50");
+
+      // White selection ring — visible regardless of fill color
       if (selectedTower && selectedTower.id === t.id) {
-        g.fillStyle(0xffd700, 1);
-        g.fillCircle(x, y, HEX_SIZE * 0.42);
+        g.fillStyle(0xffffff, 1);
+        drawTokenShape(g, shape, x, y, _SELECTION_RADIUS);
       }
-      g.fillStyle(0xf5a623, 1);
-      g.fillCircle(x, y, HEX_SIZE * 0.35);
-      this.add.text(x - 6, y - 8, `L${t.level}`, {
-        fontSize: "12px", color: "#000", fontFamily: "monospace"
+      g.fillStyle(color, 1);
+      drawTokenShape(g, shape, x, y, _TOWER_RADIUS);
+
+      // Icon label (replaces the old "L1 / L2" text)
+      this.add.text(x - 7, y - 9, td?.icon ?? "🏛", {
+        fontSize: "14px", color: "#fff", fontFamily: "monospace"
       }).setName(`tower_${t.id}`).setDepth(2);
+
       // HP bar for towers
       const barW = HEX_SIZE * 0.7;
       const pct = t.hp / t.max_hp;
@@ -470,12 +523,22 @@ class GameScene extends Phaser.Scene {
       const { x, y } = hexToPixel(t.q, t.r);
       const hasMoved = movedSet.has(t.id);
       const hasAttackTarget = this._assignedAttackers.has(t.id);
-      // Grey out player tokens that have already moved or been assigned an attack target
-      const color = t.owner === "player"
-        ? (hasMoved || hasAttackTarget ? 0x607d8b : 0x4fc3f7)
-        : 0xe94560;
+
+      const td = tokenDefsMap[t.type];
+      const shape = td?.shape_per_level?.[t.level - 1] ?? "circle";
+
+      let color;
+      if (t.owner === "player") {
+        // Grey out tokens that have already acted this phase
+        color = (hasMoved || hasAttackTarget)
+          ? 0x607d8b
+          : parseHexColor(td?.player_color_per_level?.[t.level - 1] ?? "#4caf50");
+      } else {
+        color = 0xe94560; // enemies always red
+      }
+
       g.fillStyle(color, 1);
-      g.fillCircle(x, y, HEX_SIZE * 0.3);
+      drawTokenShape(g, shape, x, y, _TOKEN_RADIUS);
 
       // HP bar
       const barW = HEX_SIZE * 0.7;
@@ -485,7 +548,7 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(pct > 0.5 ? 0x4caf50 : 0xff5722, 1);
       g.fillRect(x - barW / 2, y + HEX_SIZE * 0.35, barW * pct, 4);
 
-      const label = TOKEN_ICONS[t.type] || "?";
+      const label = tokenDefsMap[t.type]?.icon || "?";
       this.add.text(x - 6, y - 8, label, {
         fontSize: "14px", color: "#fff", fontFamily: "monospace"
       }).setName(`tok_${t.id}`).setDepth(3);
