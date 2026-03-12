@@ -337,6 +337,47 @@ class GameScene extends Phaser.Scene {
     });
 
     if (gameState) this.onGameState(gameState);
+
+    // WASD pan + Q/E rotate — use native window events so focus on the canvas isn't required
+    this._keysDown = new Set();
+    const onKeyDown = (e) => {
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+      this._keysDown.add(e.key.toLowerCase());
+    };
+    const onKeyUp = (e) => this._keysDown.delete(e.key.toLowerCase());
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    this.events.on('shutdown', () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    });
+  }
+
+  update(_time, delta) {
+    if (!this._keysDown || this._keysDown.size === 0) return;
+
+    const cam = this.cameras.main;
+    const dt = delta / 1000;
+    const panSpeed = 400 / cam.zoom; // px/s, scales with zoom so it feels consistent
+    const rotSpeed = Math.PI / 2;    // rad/s (~90°/s)
+    const keys = this._keysDown;
+
+    // Pan: rotate the screen-space delta into world space so W always means "up on screen"
+    let dx = 0, dy = 0;
+    if (keys.has('a')) dx -= panSpeed * dt;
+    if (keys.has('d')) dx += panSpeed * dt;
+    if (keys.has('w')) dy -= panSpeed * dt;
+    if (keys.has('s')) dy += panSpeed * dt;
+    if (dx !== 0 || dy !== 0) {
+      const cos = Math.cos(cam.rotation);
+      const sin = Math.sin(cam.rotation);
+      cam.scrollX += dx * cos - dy * sin;
+      cam.scrollY += dx * sin + dy * cos;
+    }
+
+    if (keys.has('q')) cam.rotation -= rotSpeed * dt;
+    if (keys.has('e')) cam.rotation += rotSpeed * dt;
   }
 
   onGameState(state) {
