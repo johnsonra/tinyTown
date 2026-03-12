@@ -2,3 +2,5 @@ prompt.md
 .pytest_cache/
 ttenv/
 tinytown.db
+__pycache__/
+*.pc

@@ -88,18 +88,14 @@
       <div class="info-row" id="info-dna-row"><span>DNA/turn:</span><span id="info-dna-rate">—</span></div>
       <div class="info-row" id="info-money-row"><span>$/turn:</span><span id="info-money-rate">—</span></div>
       <div class="info-row" id="info-cost-row"><span>Upgrade:</span><span id="info-upgrade">—</span></div>
-      <button class="shop-btn" id="level-up-btn" disabled>Level Up Tower</button>
+      <button class="shop-btn" id="level-up-btn" disabled>Upgrade</button>
     </div>
 
     <hr style="border-color:#0f3460" />
     <div id="shop">
       <small style="color:#888; margin-bottom:2px;" id="shop-label">BUY UNITS</small>
-      <button class="shop-btn" id="buy-tank">Tank $20</button>
-      <button class="shop-btn" id="buy-soldier">Soldier $15</button>
-      <button class="shop-btn" id="buy-airship" disabled>Airship $47 🔒</button>
-      <button class="shop-btn" id="buy-sharpshooter" disabled>Sharp Shooter $100 🔒</button>
-      <hr style="border-color:#0f3460; margin: 2px 0" />
-      <button class="shop-btn tower-btn" id="buy-tower" disabled>DNA Tower 10🧬</button>
+      <!-- Buttons are generated dynamically by game.js from token_defs -->
+      <div id="shop-btns"></div>
     </div>
     <button id="end-phase-btn">End Phase →</button>
   </div>

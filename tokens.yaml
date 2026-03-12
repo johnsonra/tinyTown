@@ -1,0 +1,74 @@
+# Tiny Town – Token Definitions
+# All token types for the game. The frontend generates buy buttons from this file.
+#
+# Per-level characteristics: use a list (one entry per level). All lists must be the
+# same length. A single value is constant across all levels.
+#
+# HP supports DnD dice notation:
+#   "1d6"     – roll one six-sided die
+#   "2d6"     – roll two d6s and sum
+#   "1d6+4"   – roll one d6 and add 4
+#   "10"      – fixed value of 10
+#
+# strength: "=hp" means strength equals the HP rolled at purchase (level 1 only).
+# dna_cost: cost paid in DNA (towers). cost: cost paid in money (combat tokens).
+# On level-up, hp at the new level is rolled and ADDED to max_hp and current hp
+# (no healing – damage is preserved).
+
+tokens:
+
+  - name: tank
+    display_name: Tank
+    hp: "1d6"
+    strength: "=hp"
+    speed: 1
+    attack_range: 3
+    cost: 20
+    reward: 10
+    unlock_level: 1
+
+  - name: soldier
+    display_name: Soldier
+    hp: "1d4"
+    strength: "=hp"
+    speed: 2
+    attack_range: 1
+    cost: 15
+    reward: 5
+    unlock_level: 1
+
+  - name: airship
+    display_name: Airship
+    hp: 20
+    strength: 20
+    speed: 3
+    attack_range: 3
+    cost: 47
+    reward: 30
+    flying: true
+    unlock_level: 3
+
+  - name: sharp_shooter
+    display_name: Sharp Shooter
+    hp: "1d12"
+    strength: "=hp"
+    speed: 5
+    attack_range: 10
+    cost: 100
+    reward: 60
+    unlock_level: 4
+
+  - name: dna_tower
+    display_name: DNA Tower
+    # Each level adds 10 HP (no healing on level-up)
+    hp: [10, 10, 10, 10, 10]
+    strength: 0
+    speed: 0
+    attack_range: 0
+    # Index 0 = purchase cost; 1-4 = upgrade costs for levels 2-5
+    dna_cost: [10, 50, 100, 142, 191]
+    reward: 0
+    dna_per_turn: [5, 10, 25, 50, 80]
+    money_per_turn: [15, 20, 30, 70, 100]
+    unlock_level: 1
+    is_tower: true

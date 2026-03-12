@@ -14,13 +14,14 @@ Movement rule:
 
 Targeting rule (move and attack phase):
   Closest player token in range; tie → weakest HP; tie → random.
+  Towers are valid targets (is_tower=True tokens are still owned by PLAYER).
 """
 from __future__ import annotations
 
 import random
 
 from server.game.hex_grid import Hex, distance, hexes_in_range
-from server.game.models import Game, Owner, Token, TokenType
+from server.game.models import Game, Owner, Token
 
 
 def _hex(t: Token) -> Hex:
@@ -28,6 +29,7 @@ def _hex(t: Token) -> Hex:
 
 
 def _player_tokens(game: Game) -> list[Token]:
+    """All living player-owned tokens (including towers)."""
     return [t for t in game.tokens if t.owner == Owner.PLAYER and t.is_alive()]
 
 
@@ -37,14 +39,16 @@ def _enemy_tokens(game: Game) -> list[Token]:
 
 def _can_attack_from(attacker: Token, from_hex: Hex, target: Token) -> bool:
     """True if `attacker` can attack `target` when standing at `from_hex`."""
-    if target.flying and attacker.token_type == TokenType.SOLDIER:
+    if target.flying and attacker.token_type == "soldier":
         return False
     return distance(from_hex, _hex(target)) <= attacker.attack_range
 
 
 def _target_can_retaliate(target: Token, enemy: Token, enemy_at: Hex) -> bool:
     """True if `target` could attack `enemy` (placed at `enemy_at`) on its turn."""
-    if enemy.flying and target.token_type == TokenType.SOLDIER:
+    if target.is_tower:
+        return False  # towers don't attack
+    if enemy.flying and target.token_type == "soldier":
         return False
     return distance(_hex(target), enemy_at) <= target.attack_range
 
@@ -91,7 +95,7 @@ def choose_move(enemy: Token, game: Game) -> Hex:
 
 
 def choose_target(attacker: Token, game: Game) -> Token | None:
-    """Return the best player token for the attacker to target."""
+    """Return the best player token for the attacker to target (includes towers)."""
     players = _player_tokens(game)
     in_range = [p for p in players if _can_attack_from(attacker, _hex(attacker), p)]
     if not in_range:

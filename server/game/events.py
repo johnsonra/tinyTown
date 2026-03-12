@@ -8,11 +8,10 @@ Client → Server events:
   end_move_phase    {"game_id": str}   ← player signals done moving; triggers enemy moves
   end_phase         {"game_id": str}   ← advance to next phase (spawn/attack/buy)
   player_buy        {"game_id": str, "type": str, "q": int, "r": int}
-  level_up_tower    {"game_id": str, "tower_id": str}
+  upgrade_token     {"game_id": str, "token_id": str}
 
 Server → Client events (emitted to the game room):
-  game_state        full Game.to_dict() snapshot
-  phase_change      {"phase": str}
+  game_state        full Game.to_dict() snapshot (includes token_defs)
   error             {"message": str}
 """
 from __future__ import annotations
@@ -22,21 +21,20 @@ import uuid
 import socketio
 
 from server.game.db import init_db, load_game, save_game
-from server.game.models import DNATower, Game, Owner, Phase
-from server.game.tokens import FACTORIES, TokenType
-from server.game.towers import can_level_up, level_up_tower
+from server.game.models import Game, Owner, Phase
+from server.game.token_defs import make_token
 from server.game.turn_engine import (
     BuyError,
     MoveError,
     SpawnError,
-    TowerBuyError,
+    UpgradeError,
     advance_phase,
     buy_token,
-    buy_tower,
     move_token,
     run_attack_phase,
     run_enemy_moves,
     spawn_enemies,
+    upgrade_token,
 )
 
 # In-memory cache: game_id → Game (avoids hitting SQLite on every event)
@@ -146,7 +144,7 @@ def register_events(sio: socketio.AsyncServer) -> None:
         if game is None:
             return
         if game.phase == Phase.ATTACK:
-            destroyed = run_attack_phase(game)
+            run_attack_phase(game)
         advance_phase(game)
         if game.phase == Phase.MOVE:
             run_enemy_moves(game)
@@ -154,7 +152,7 @@ def register_events(sio: socketio.AsyncServer) -> None:
         await sio.emit("game_state", game.to_dict(), room=game.id)
 
     # ------------------------------------------------------------------
-    # player_buy
+    # player_buy  (buy a combat token or a new tower)
     # ------------------------------------------------------------------
     @sio.on("player_buy")
     async def on_player_buy(sid, data):
@@ -170,35 +168,16 @@ def register_events(sio: socketio.AsyncServer) -> None:
         await sio.emit("game_state", game.to_dict(), room=game.id)
 
     # ------------------------------------------------------------------
-    # level_up_tower
+    # upgrade_token  (level up any player token, including towers)
     # ------------------------------------------------------------------
-    @sio.on("level_up_tower")
-    async def on_level_up_tower(sid, data):
-        game = await _get_game(data["game_id"])
-        if game is None:
-            return
-        tower = next((t for t in game.towers if t.id == data["tower_id"]), None)
-        if tower is None:
-            await sio.emit("error", {"message": "Tower not found"}, to=sid)
-            return
-        if not level_up_tower(tower, game):
-            await sio.emit("error", {"message": "Not enough DNA or already max level"}, to=sid)
-            return
-        await _save(game)
-        await sio.emit("game_state", game.to_dict(), room=game.id)
-
-
-    # ------------------------------------------------------------------
-    # buy_tower
-    # ------------------------------------------------------------------
-    @sio.on("buy_tower")
-    async def on_buy_tower(sid, data):
+    @sio.on("upgrade_token")
+    async def on_upgrade_token(sid, data):
         game = await _get_game(data["game_id"])
         if game is None:
             return
         try:
-            buy_tower(game, data["q"], data["r"])
-        except TowerBuyError as e:
+            upgrade_token(game, data["token_id"])
+        except UpgradeError as e:
             await sio.emit("error", {"message": str(e)}, to=sid)
             return
         await _save(game)
@@ -206,26 +185,23 @@ def register_events(sio: socketio.AsyncServer) -> None:
 
 
 def _create_new_game(player_sid: str) -> Game:
-    """Create a fresh game with starting tank + level-1 DNA tower."""
-    from server.game.tokens import make_tank
-
+    """Create a fresh game with a starting tank and a level-1 DNA tower."""
     game_id = str(uuid.uuid4())
     game = Game(
         id=game_id,
         players=[player_sid],
-        money=50,   # starting money
+        money=50,
         dna=0,
         phase=Phase.SPAWN,
         turn=1,
     )
 
-    # Starting DNA tower at origin
-    tower = DNATower(id=str(uuid.uuid4()), q=0, r=0, level=1)
-    game.towers.append(tower)
+    # Starting DNA tower at origin (placed directly into tokens)
+    tower = make_token("dna_tower", Owner.PLAYER, 0, 0)
+    game.tokens.append(tower)
 
     # Starting tank adjacent to the tower
-    from server.game.models import Owner
-    tank = make_tank(Owner.PLAYER, 1, 0)
+    tank = make_token("tank", Owner.PLAYER, 1, 0)
     game.tokens.append(tank)
 
     return game

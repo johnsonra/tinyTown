@@ -41,11 +41,11 @@ class TestSpawnPlacement:
 class TestSpawnTokenTypes:
     def test_spawn_tank(self, game_spawn):
         token = _spawn_one(game_spawn, "tank")
-        assert token.token_type.value == "tank"
+        assert token.token_type == "tank"
 
     def test_spawn_soldier(self, game_spawn):
         token = _spawn_one(game_spawn, "soldier")
-        assert token.token_type.value == "soldier"
+        assert token.token_type == "soldier"
 
     def test_spawn_sets_spawn_order(self, game_spawn):
         ids = spawn_enemies(game_spawn, [{"type": "tank"}, {"type": "soldier"}])
@@ -56,7 +56,8 @@ class TestSpawnTokenTypes:
     def test_spawn_multiple_in_one_call(self, game_spawn):
         ids = spawn_enemies(game_spawn, [{"type": "tank"}, {"type": "soldier"}, {"type": "tank"}])
         assert len(ids) == 3
-        assert len(game_spawn.tokens) == 3
+        # game starts with 1 tower token; 3 enemies added = 4 total
+        assert len(game_spawn.tokens) == 4
 
 
 class TestSpawnErrors:
